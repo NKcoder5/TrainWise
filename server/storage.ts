@@ -71,6 +71,45 @@ export class MemStorage implements IStorage {
     
     defaultTracks.forEach(track => this.tracks.set(track.id, track));
 
+    // Initialize sample trains
+    const defaultTrains: Train[] = [
+      {
+        id: "T123",
+        name: "Express 123",
+        priority: "high",
+        scheduledTime: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes from now
+        actualTime: null,
+        currentTrack: "track-1",
+        status: "in_transit",
+        position: 25,
+        delay: 0,
+      },
+      {
+        id: "T456", 
+        name: "Freight 456",
+        priority: "low",
+        scheduledTime: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes from now
+        actualTime: null,
+        currentTrack: "track-2", 
+        status: "approaching",
+        position: 45,
+        delay: 3,
+      },
+      {
+        id: "T789",
+        name: "Regional 789", 
+        priority: "medium",
+        scheduledTime: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes from now
+        actualTime: null,
+        currentTrack: "track-1",
+        status: "delayed",
+        position: 70,
+        delay: 8,
+      },
+    ];
+
+    defaultTrains.forEach(train => this.trains.set(train.id, train));
+
     // Initialize default settings
     const defaultSettings: Setting[] = [
       { id: "1", key: "simulation_speed", value: "1", description: "Simulation speed multiplier" },
