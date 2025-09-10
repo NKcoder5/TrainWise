@@ -1,0 +1,292 @@
+import { 
+  type Train, type InsertTrain,
+  type Track, type InsertTrack,
+  type Alert, type InsertAlert,
+  type Recommendation, type InsertRecommendation,
+  type AuditLog, type InsertAuditLog,
+  type Setting, type InsertSetting
+} from "@shared/schema";
+import { randomUUID } from "crypto";
+
+export interface IStorage {
+  // Train operations
+  getTrains(): Promise<Train[]>;
+  getTrain(id: string): Promise<Train | undefined>;
+  createTrain(train: InsertTrain): Promise<Train>;
+  updateTrain(id: string, updates: Partial<Train>): Promise<Train | undefined>;
+  deleteTrain(id: string): Promise<boolean>;
+
+  // Track operations
+  getTracks(): Promise<Track[]>;
+  getTrack(id: string): Promise<Track | undefined>;
+  createTrack(track: InsertTrack): Promise<Track>;
+  updateTrack(id: string, updates: Partial<Track>): Promise<Track | undefined>;
+
+  // Alert operations
+  getAlerts(): Promise<Alert[]>;
+  getActiveAlerts(): Promise<Alert[]>;
+  createAlert(alert: InsertAlert): Promise<Alert>;
+  updateAlert(id: string, updates: Partial<Alert>): Promise<Alert | undefined>;
+  deleteAlert(id: string): Promise<boolean>;
+
+  // Recommendation operations
+  getRecommendations(): Promise<Recommendation[]>;
+  getPendingRecommendations(): Promise<Recommendation[]>;
+  createRecommendation(recommendation: InsertRecommendation): Promise<Recommendation>;
+  updateRecommendation(id: string, updates: Partial<Recommendation>): Promise<Recommendation | undefined>;
+
+  // Audit operations
+  getAuditLogs(): Promise<AuditLog[]>;
+  createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
+
+  // Settings operations
+  getSettings(): Promise<Setting[]>;
+  getSetting(key: string): Promise<Setting | undefined>;
+  setSetting(setting: InsertSetting): Promise<Setting>;
+
+  // Analytics operations
+  getKPIs(): Promise<any>;
+  getPerformanceMetrics(): Promise<any>;
+}
+
+export class MemStorage implements IStorage {
+  private trains: Map<string, Train> = new Map();
+  private tracks: Map<string, Track> = new Map();
+  private alerts: Map<string, Alert> = new Map();
+  private recommendations: Map<string, Recommendation> = new Map();
+  private auditLogs: Map<string, AuditLog> = new Map();
+  private settings: Map<string, Setting> = new Map();
+
+  constructor() {
+    this.initializeData();
+  }
+
+  private initializeData() {
+    // Initialize tracks
+    const defaultTracks: Track[] = [
+      { id: "track-1", name: "Track 1", status: "operational", capacity: 1 },
+      { id: "track-2", name: "Track 2", status: "operational", capacity: 1 },
+      { id: "track-3", name: "Track 3", status: "maintenance", capacity: 1 },
+    ];
+    
+    defaultTracks.forEach(track => this.tracks.set(track.id, track));
+
+    // Initialize default settings
+    const defaultSettings: Setting[] = [
+      { id: "1", key: "simulation_speed", value: "1", description: "Simulation speed multiplier" },
+      { id: "2", key: "auto_refresh", value: "5", description: "Auto-refresh interval in seconds" },
+      { id: "3", key: "passenger_priority", value: "8", description: "Passenger train priority weight" },
+      { id: "4", key: "freight_priority", value: "5", description: "Freight train priority weight" },
+    ];
+
+    defaultSettings.forEach(setting => this.settings.set(setting.key, setting));
+  }
+
+  // Train operations
+  async getTrains(): Promise<Train[]> {
+    return Array.from(this.trains.values());
+  }
+
+  async getTrain(id: string): Promise<Train | undefined> {
+    return this.trains.get(id);
+  }
+
+  async createTrain(insertTrain: InsertTrain): Promise<Train> {
+    const train: Train = {
+      ...insertTrain,
+      actualTime: null,
+      position: 0,
+      delay: 0,
+      currentTrack: insertTrain.currentTrack || null,
+    };
+    this.trains.set(train.id, train);
+    return train;
+  }
+
+  async updateTrain(id: string, updates: Partial<Train>): Promise<Train | undefined> {
+    const train = this.trains.get(id);
+    if (!train) return undefined;
+    
+    const updatedTrain = { ...train, ...updates };
+    this.trains.set(id, updatedTrain);
+    return updatedTrain;
+  }
+
+  async deleteTrain(id: string): Promise<boolean> {
+    return this.trains.delete(id);
+  }
+
+  // Track operations
+  async getTracks(): Promise<Track[]> {
+    return Array.from(this.tracks.values());
+  }
+
+  async getTrack(id: string): Promise<Track | undefined> {
+    return this.tracks.get(id);
+  }
+
+  async createTrack(track: InsertTrack): Promise<Track> {
+    const trackData: Track = {
+      ...track,
+      capacity: track.capacity || null,
+    };
+    this.tracks.set(track.id, trackData);
+    return trackData;
+  }
+
+  async updateTrack(id: string, updates: Partial<Track>): Promise<Track | undefined> {
+    const track = this.tracks.get(id);
+    if (!track) return undefined;
+    
+    const updatedTrack = { ...track, ...updates };
+    this.tracks.set(id, updatedTrack);
+    return updatedTrack;
+  }
+
+  // Alert operations
+  async getAlerts(): Promise<Alert[]> {
+    return Array.from(this.alerts.values()).sort((a, b) => 
+      new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
+  }
+
+  async getActiveAlerts(): Promise<Alert[]> {
+    return Array.from(this.alerts.values()).filter(alert => alert.isActive);
+  }
+
+  async createAlert(insertAlert: InsertAlert): Promise<Alert> {
+    const id = randomUUID();
+    const alert: Alert = {
+      ...insertAlert,
+      id,
+      isActive: true,
+      createdAt: new Date(),
+      trainIds: insertAlert.trainIds || null,
+    };
+    this.alerts.set(id, alert);
+    return alert;
+  }
+
+  async updateAlert(id: string, updates: Partial<Alert>): Promise<Alert | undefined> {
+    const alert = this.alerts.get(id);
+    if (!alert) return undefined;
+    
+    const updatedAlert = { ...alert, ...updates };
+    this.alerts.set(id, updatedAlert);
+    return updatedAlert;
+  }
+
+  async deleteAlert(id: string): Promise<boolean> {
+    return this.alerts.delete(id);
+  }
+
+  // Recommendation operations
+  async getRecommendations(): Promise<Recommendation[]> {
+    return Array.from(this.recommendations.values()).sort((a, b) => 
+      new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
+  }
+
+  async getPendingRecommendations(): Promise<Recommendation[]> {
+    return Array.from(this.recommendations.values()).filter(rec => rec.status === 'pending');
+  }
+
+  async createRecommendation(insertRecommendation: InsertRecommendation): Promise<Recommendation> {
+    const id = randomUUID();
+    const recommendation: Recommendation = {
+      ...insertRecommendation,
+      id,
+      status: 'pending',
+      confidence: 0.8,
+      createdAt: new Date(),
+      trainIds: insertRecommendation.trainIds || null,
+    };
+    this.recommendations.set(id, recommendation);
+    return recommendation;
+  }
+
+  async updateRecommendation(id: string, updates: Partial<Recommendation>): Promise<Recommendation | undefined> {
+    const recommendation = this.recommendations.get(id);
+    if (!recommendation) return undefined;
+    
+    const updatedRecommendation = { ...recommendation, ...updates };
+    this.recommendations.set(id, updatedRecommendation);
+    return updatedRecommendation;
+  }
+
+  // Audit operations
+  async getAuditLogs(): Promise<AuditLog[]> {
+    return Array.from(this.auditLogs.values()).sort((a, b) => 
+      new Date(b.timestamp!).getTime() - new Date(a.timestamp!).getTime()
+    );
+  }
+
+  async createAuditLog(insertLog: InsertAuditLog): Promise<AuditLog> {
+    const id = randomUUID();
+    const log: AuditLog = {
+      ...insertLog,
+      id,
+      timestamp: new Date(),
+      trainId: insertLog.trainId || null,
+      recommendationId: insertLog.recommendationId || null,
+    };
+    this.auditLogs.set(id, log);
+    return log;
+  }
+
+  // Settings operations
+  async getSettings(): Promise<Setting[]> {
+    return Array.from(this.settings.values());
+  }
+
+  async getSetting(key: string): Promise<Setting | undefined> {
+    return this.settings.get(key);
+  }
+
+  async setSetting(setting: InsertSetting): Promise<Setting> {
+    const settingData: Setting = {
+      ...setting,
+      description: setting.description || null,
+    };
+    this.settings.set(setting.key, settingData);
+    return settingData;
+  }
+
+  // Analytics operations
+  async getKPIs(): Promise<any> {
+    const trains = await this.getTrains();
+    const activeTrains = trains.length;
+    const onTimeTrains = trains.filter(t => (t.delay || 0) <= 0).length;
+    const onTimePercentage = activeTrains > 0 ? (onTimeTrains / activeTrains) * 100 : 0;
+    const avgDelay = activeTrains > 0 ? trains.reduce((sum, t) => sum + (t.delay || 0), 0) / activeTrains : 0;
+    
+    return {
+      activeTrains,
+      onTimePercentage,
+      avgDelay,
+      throughput: 24.7,
+      utilization: 87,
+      delayReduction: 23,
+    };
+  }
+
+  async getPerformanceMetrics(): Promise<any> {
+    // Return mock performance data for charts
+    return {
+      punctualityTrend: [
+        { time: '00:00', value: 90 },
+        { time: '06:00', value: 88 },
+        { time: '12:00', value: 92 },
+        { time: '18:00', value: 85 },
+      ],
+      delayDistribution: [
+        { category: 'On Time', value: 65 },
+        { category: '1-5 min', value: 20 },
+        { category: '6-10 min', value: 10 },
+        { category: '>10 min', value: 5 },
+      ],
+    };
+  }
+}
+
+export const storage = new MemStorage();
