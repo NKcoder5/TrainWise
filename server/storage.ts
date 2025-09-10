@@ -110,6 +110,32 @@ export class MemStorage implements IStorage {
 
     defaultTrains.forEach(train => this.trains.set(train.id, train));
 
+    // Initialize sample alerts
+    const defaultAlerts: Alert[] = [
+      {
+        id: randomUUID(),
+        type: 'delay',
+        severity: 'warning',
+        title: 'Train Delay Detected',
+        description: 'Train T456 is experiencing delays due to passenger loading',
+        trainIds: ['T456'],
+        isActive: true,
+        createdAt: new Date(Date.now() - 2 * 60 * 1000), // 2 minutes ago
+      },
+      {
+        id: randomUUID(),
+        type: 'conflict',
+        severity: 'critical',
+        title: 'Track Conflict Warning',
+        description: 'Potential scheduling conflict detected at Junction X',
+        trainIds: ['T123', 'T789'],
+        isActive: true,
+        createdAt: new Date(Date.now() - 5 * 60 * 1000), // 5 minutes ago
+      },
+    ];
+
+    defaultAlerts.forEach(alert => this.alerts.set(alert.id, alert));
+
     // Initialize default settings
     const defaultSettings: Setting[] = [
       { id: "1", key: "simulation_speed", value: "1", description: "Simulation speed multiplier" },

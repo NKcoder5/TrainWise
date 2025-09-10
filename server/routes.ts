@@ -116,8 +116,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/alerts', async (req, res) => {
     try {
+      console.log('POST /api/alerts - Request body:', JSON.stringify(req.body));
       const validatedData = insertAlertSchema.parse(req.body);
+      console.log('POST /api/alerts - Validated data:', JSON.stringify(validatedData));
       const alert = await storage.createAlert(validatedData);
+      console.log('POST /api/alerts - Created alert:', JSON.stringify(alert));
       
       broadcast({
         type: 'alert_update',
@@ -126,6 +129,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.status(201).json(alert);
     } catch (error) {
+      console.log('POST /api/alerts - Error:', error);
       res.status(400).json({ message: 'Invalid alert data' });
     }
   });
