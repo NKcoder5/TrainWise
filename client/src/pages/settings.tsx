@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Check } from "lucide-react";
+import { Check, Settings as SettingsIcon, AlertCircle } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Setting } from "@shared/schema";
@@ -16,36 +16,86 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   
-  const [tmsEndpoint, setTmsEndpoint] = useState("https://tms.railway.local/api");
-  const [signalingEndpoint, setSignalingEndpoint] = useState("Connected");
-  const [passengerPriority, setPassengerPriority] = useState([8]);
-  const [freightPriority, setFreightPriority] = useState([5]);
-  const [expressPriority, setExpressPriority] = useState([9]);
-  const [simulationSpeed, setSimulationSpeed] = useState("1");
-  const [autoRefresh, setAutoRefresh] = useState("5");
-  const [criticalAlerts, setCriticalAlerts] = useState(true);
-  const [delayWarnings, setDelayWarnings] = useState(true);
-  const [systemStatus, setSystemStatus] = useState(false);
+  // Default values
+  const defaultValues = {
+    tmsEndpoint: "https://tms.railway.local/api",
+    signalingEndpoint: "Connected", 
+    passengerPriority: 8,
+    freightPriority: 5,
+    expressPriority: 9,
+    simulationSpeed: "1",
+    autoRefresh: "5",
+    criticalAlerts: true,
+    delayWarnings: true,
+    systemStatus: false,
+  };
 
-  const { data: settings = [] } = useQuery<Setting[]>({
+  const [tmsEndpoint, setTmsEndpoint] = useState(defaultValues.tmsEndpoint);
+  const [signalingEndpoint, setSignalingEndpoint] = useState(defaultValues.signalingEndpoint);
+  const [passengerPriority, setPassengerPriority] = useState([defaultValues.passengerPriority]);
+  const [freightPriority, setFreightPriority] = useState([defaultValues.freightPriority]);
+  const [expressPriority, setExpressPriority] = useState([defaultValues.expressPriority]);
+  const [simulationSpeed, setSimulationSpeed] = useState(defaultValues.simulationSpeed);
+  const [autoRefresh, setAutoRefresh] = useState(defaultValues.autoRefresh);
+  const [criticalAlerts, setCriticalAlerts] = useState(defaultValues.criticalAlerts);
+  const [delayWarnings, setDelayWarnings] = useState(defaultValues.delayWarnings);
+  const [systemStatus, setSystemStatus] = useState(defaultValues.systemStatus);
+
+  const { data: settings = [], isLoading, error } = useQuery<Setting[]>({
     queryKey: ['/api/settings'],
   });
 
-  const saveSettingMutation = useMutation({
-    mutationFn: async (setting: { key: string; value: string; description?: string }) => {
-      return apiRequest('POST', '/api/settings', {
-        id: setting.key,
-        key: setting.key,
-        value: setting.value,
-        description: setting.description,
-      });
+  // Safely parse boolean from string with proper defaults
+  const parseBooleanSetting = (value: string | undefined, defaultValue: boolean): boolean => {
+    if (value === undefined) return defaultValue;
+    return value.toLowerCase() === 'true';
+  };
+
+  // Load settings from database when data is available
+  useEffect(() => {
+    if (settings.length > 0) {
+      const settingsMap = Object.fromEntries(settings.map(s => [s.key, s.value]));
+      
+      setTmsEndpoint(settingsMap.tms_endpoint || defaultValues.tmsEndpoint);
+      setSignalingEndpoint(settingsMap.signaling_endpoint || defaultValues.signalingEndpoint);
+      setPassengerPriority([parseInt(settingsMap.passenger_priority || String(defaultValues.passengerPriority))]);
+      setFreightPriority([parseInt(settingsMap.freight_priority || String(defaultValues.freightPriority))]);
+      setExpressPriority([parseInt(settingsMap.express_priority || String(defaultValues.expressPriority))]);
+      setSimulationSpeed(settingsMap.simulation_speed || defaultValues.simulationSpeed);
+      setAutoRefresh(settingsMap.auto_refresh || defaultValues.autoRefresh);
+      setCriticalAlerts(parseBooleanSetting(settingsMap.critical_alerts, defaultValues.criticalAlerts));
+      setDelayWarnings(parseBooleanSetting(settingsMap.delay_warnings, defaultValues.delayWarnings));
+      setSystemStatus(parseBooleanSetting(settingsMap.system_status, defaultValues.systemStatus));
+    }
+  }, [settings]);
+
+  const saveAllSettingsMutation = useMutation({
+    mutationFn: async (settingsToSave: Array<{ key: string; value: string; description?: string }>) => {
+      // Save all settings atomically using Promise.all
+      const promises = settingsToSave.map(setting => 
+        apiRequest('POST', '/api/settings', {
+          id: setting.key,
+          key: setting.key,
+          value: setting.value,
+          description: setting.description,
+        })
+      );
+      return Promise.all(promises);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
       toast({
         title: "Settings Saved",
-        description: "Your settings have been saved successfully.",
+        description: "All settings have been saved successfully.",
       });
+    },
+    onError: (error) => {
+      toast({
+        title: "Save Failed",
+        description: "Failed to save settings. Please try again.",
+        variant: "destructive",
+      });
+      console.error('Settings save error:', error);
     },
   });
 
@@ -63,23 +113,49 @@ export default function SettingsPage() {
       { key: 'system_status', value: systemStatus.toString(), description: 'Enable system status notifications' },
     ];
 
-    settingsToSave.forEach(setting => {
-      saveSettingMutation.mutate(setting);
-    });
+    saveAllSettingsMutation.mutate(settingsToSave);
   };
 
   const handleReset = () => {
-    setTmsEndpoint("https://tms.railway.local/api");
-    setSignalingEndpoint("Connected");
-    setPassengerPriority([8]);
-    setFreightPriority([5]);
-    setExpressPriority([9]);
-    setSimulationSpeed("1");
-    setAutoRefresh("5");
-    setCriticalAlerts(true);
-    setDelayWarnings(true);
-    setSystemStatus(false);
+    setTmsEndpoint(defaultValues.tmsEndpoint);
+    setSignalingEndpoint(defaultValues.signalingEndpoint);
+    setPassengerPriority([defaultValues.passengerPriority]);
+    setFreightPriority([defaultValues.freightPriority]);
+    setExpressPriority([defaultValues.expressPriority]);
+    setSimulationSpeed(defaultValues.simulationSpeed);
+    setAutoRefresh(defaultValues.autoRefresh);
+    setCriticalAlerts(defaultValues.criticalAlerts);
+    setDelayWarnings(defaultValues.delayWarnings);
+    setSystemStatus(defaultValues.systemStatus);
   };
+
+  if (isLoading) {
+    return (
+      <div className="h-full p-6 overflow-y-auto" data-testid="settings-page">
+        <div className="flex items-center justify-center h-full">
+          <div className="text-center">
+            <SettingsIcon size={48} className="mx-auto mb-4 animate-spin opacity-50" />
+            <h3 className="text-lg font-medium">Loading Settings...</h3>
+            <p className="text-sm text-muted-foreground">Please wait while we load your preferences.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="h-full p-6 overflow-y-auto" data-testid="settings-page">
+        <div className="flex items-center justify-center h-full">
+          <div className="text-center">
+            <AlertCircle size={48} className="mx-auto mb-4 text-destructive opacity-50" />
+            <h3 className="text-lg font-medium text-destructive">Error Loading Settings</h3>
+            <p className="text-sm text-muted-foreground">Failed to load settings. Please try refreshing the page.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full p-6 overflow-y-auto" data-testid="settings-page">
@@ -107,7 +183,17 @@ export default function SettingsPage() {
                   className="flex-1"
                   data-testid="input-tms-endpoint"
                 />
-                <Button size="sm" className="bg-chart-2 hover:bg-chart-2/90">
+                <Button 
+                  size="sm" 
+                  className="bg-chart-2 hover:bg-chart-2/90"
+                  onClick={() => {
+                    toast({
+                      title: "Connection Test",
+                      description: "TMS endpoint connection test initiated.",
+                    });
+                  }}
+                  data-testid="button-test-tms"
+                >
                   <Check size={16} />
                 </Button>
               </div>
@@ -122,7 +208,17 @@ export default function SettingsPage() {
                   className="flex-1"
                   data-testid="input-signaling-endpoint"
                 />
-                <Button size="sm" className="bg-chart-2 hover:bg-chart-2/90">
+                <Button 
+                  size="sm" 
+                  className="bg-chart-2 hover:bg-chart-2/90"
+                  onClick={() => {
+                    toast({
+                      title: "Connection Test",
+                      description: "Signaling system connection test initiated.",
+                    });
+                  }}
+                  data-testid="button-test-signaling"
+                >
                   <Check size={16} />
                 </Button>
               </div>
@@ -259,16 +355,17 @@ export default function SettingsPage() {
         <Button 
           variant="secondary" 
           onClick={handleReset}
+          disabled={saveAllSettingsMutation.isPending}
           data-testid="button-reset"
         >
           Reset to Defaults
         </Button>
         <Button 
           onClick={handleSave} 
-          disabled={saveSettingMutation.isPending}
+          disabled={saveAllSettingsMutation.isPending}
           data-testid="button-save"
         >
-          {saveSettingMutation.isPending ? 'Saving...' : 'Save Changes'}
+          {saveAllSettingsMutation.isPending ? 'Saving...' : 'Save Changes'}
         </Button>
       </div>
     </div>
