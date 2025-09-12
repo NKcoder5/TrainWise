@@ -4,9 +4,12 @@ import {
   type Alert, type InsertAlert,
   type Recommendation, type InsertRecommendation,
   type AuditLog, type InsertAuditLog,
-  type Setting, type InsertSetting
+  type Setting, type InsertSetting,
+  trains, tracks, alerts, recommendations, auditLogs, settings
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
   // Train operations
@@ -354,4 +357,296 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export class DatabaseStorage implements IStorage {
+  constructor() {
+    this.initializeData();
+  }
+
+  private async initializeData() {
+    // Check if we already have data to avoid duplicate initialization
+    const existingTrains = await this.getTrains();
+    if (existingTrains.length > 0) return;
+
+    // Initialize tracks
+    const defaultTracks: InsertTrack[] = [
+      { id: "track-1", name: "Track 1", status: "operational", capacity: 1 },
+      { id: "track-2", name: "Track 2", status: "operational", capacity: 1 },
+      { id: "track-3", name: "Track 3", status: "maintenance", capacity: 1 },
+    ];
+    
+    for (const track of defaultTracks) {
+      await this.createTrack(track);
+    }
+
+    // Initialize sample trains
+    const defaultTrains: InsertTrain[] = [
+      {
+        id: "T123",
+        name: "Express 123",
+        priority: "high",
+        scheduledTime: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes from now
+        currentTrack: "track-1",
+        status: "in_transit",
+      },
+      {
+        id: "T456", 
+        name: "Freight 456",
+        priority: "low",
+        scheduledTime: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes from now
+        currentTrack: "track-2", 
+        status: "approaching",
+      },
+      {
+        id: "T789",
+        name: "Regional 789", 
+        priority: "medium",
+        scheduledTime: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes from now
+        currentTrack: "track-1",
+        status: "delayed",
+      },
+    ];
+
+    for (const train of defaultTrains) {
+      await this.createTrain(train);
+      // Update with specific position and delay values
+      await this.updateTrain(train.id, { 
+        position: train.id === "T123" ? 25 : train.id === "T456" ? 45 : 70,
+        delay: train.id === "T456" ? 3 : train.id === "T789" ? 8 : 0
+      });
+    }
+
+    // Initialize sample alerts
+    const defaultAlerts: InsertAlert[] = [
+      {
+        type: 'delay',
+        severity: 'warning',
+        title: 'Train Delay Detected',
+        description: 'Train T456 is experiencing delays due to passenger loading',
+        trainIds: ['T456'],
+      },
+      {
+        type: 'conflict',
+        severity: 'critical',
+        title: 'Track Conflict Warning',
+        description: 'Potential scheduling conflict detected at Junction X',
+        trainIds: ['T123', 'T789'],
+      },
+    ];
+
+    for (const alert of defaultAlerts) {
+      await this.createAlert(alert);
+    }
+
+    // Initialize default settings
+    const defaultSettings: InsertSetting[] = [
+      { id: "1", key: "simulation_speed", value: "1", description: "Simulation speed multiplier" },
+      { id: "2", key: "auto_refresh", value: "5", description: "Auto-refresh interval in seconds" },
+      { id: "3", key: "passenger_priority", value: "8", description: "Passenger train priority weight" },
+      { id: "4", key: "freight_priority", value: "5", description: "Freight train priority weight" },
+    ];
+
+    for (const setting of defaultSettings) {
+      await this.setSetting(setting);
+    }
+  }
+
+  // Train operations
+  async getTrains(): Promise<Train[]> {
+    return await db.select().from(trains);
+  }
+
+  async getTrain(id: string): Promise<Train | undefined> {
+    const [train] = await db.select().from(trains).where(eq(trains.id, id));
+    return train || undefined;
+  }
+
+  async createTrain(insertTrain: InsertTrain): Promise<Train> {
+    const train: Train = {
+      ...insertTrain,
+      actualTime: null,
+      position: 0,
+      delay: 0,
+      currentTrack: insertTrain.currentTrack || null,
+    };
+    const [created] = await db.insert(trains).values(train).returning();
+    return created;
+  }
+
+  async updateTrain(id: string, updates: Partial<Train>): Promise<Train | undefined> {
+    const [updated] = await db.update(trains)
+      .set(updates)
+      .where(eq(trains.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteTrain(id: string): Promise<boolean> {
+    const result = await db.delete(trains).where(eq(trains.id, id));
+    return (result.rowCount || 0) > 0;
+  }
+
+  // Track operations
+  async getTracks(): Promise<Track[]> {
+    return await db.select().from(tracks);
+  }
+
+  async getTrack(id: string): Promise<Track | undefined> {
+    const [track] = await db.select().from(tracks).where(eq(tracks.id, id));
+    return track || undefined;
+  }
+
+  async createTrack(insertTrack: InsertTrack): Promise<Track> {
+    const track: Track = {
+      ...insertTrack,
+      capacity: insertTrack.capacity || null,
+    };
+    const [created] = await db.insert(tracks).values(track).returning();
+    return created;
+  }
+
+  async updateTrack(id: string, updates: Partial<Track>): Promise<Track | undefined> {
+    const [updated] = await db.update(tracks)
+      .set(updates)
+      .where(eq(tracks.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  // Alert operations
+  async getAlerts(): Promise<Alert[]> {
+    return await db.select().from(alerts).orderBy(desc(alerts.createdAt));
+  }
+
+  async getActiveAlerts(): Promise<Alert[]> {
+    return await db.select().from(alerts).where(eq(alerts.isActive, true));
+  }
+
+  async createAlert(insertAlert: InsertAlert): Promise<Alert> {
+    const [created] = await db.insert(alerts).values({
+      ...insertAlert,
+      trainIds: insertAlert.trainIds || null,
+    }).returning();
+    return created;
+  }
+
+  async updateAlert(id: string, updates: Partial<Alert>): Promise<Alert | undefined> {
+    const [updated] = await db.update(alerts)
+      .set(updates)
+      .where(eq(alerts.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteAlert(id: string): Promise<boolean> {
+    const result = await db.delete(alerts).where(eq(alerts.id, id));
+    return (result.rowCount || 0) > 0;
+  }
+
+  // Recommendation operations
+  async getRecommendations(): Promise<Recommendation[]> {
+    return await db.select().from(recommendations).orderBy(desc(recommendations.createdAt));
+  }
+
+  async getPendingRecommendations(): Promise<Recommendation[]> {
+    return await db.select().from(recommendations).where(eq(recommendations.status, 'pending'));
+  }
+
+  async createRecommendation(insertRecommendation: InsertRecommendation): Promise<Recommendation> {
+    const [created] = await db.insert(recommendations).values({
+      ...insertRecommendation,
+      status: 'pending',
+      confidence: 0.8,
+      trainIds: insertRecommendation.trainIds || null,
+    }).returning();
+    return created;
+  }
+
+  async updateRecommendation(id: string, updates: Partial<Recommendation>): Promise<Recommendation | undefined> {
+    const [updated] = await db.update(recommendations)
+      .set(updates)
+      .where(eq(recommendations.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  // Audit operations
+  async getAuditLogs(): Promise<AuditLog[]> {
+    return await db.select().from(auditLogs).orderBy(desc(auditLogs.timestamp));
+  }
+
+  async createAuditLog(insertLog: InsertAuditLog): Promise<AuditLog> {
+    const [created] = await db.insert(auditLogs).values({
+      ...insertLog,
+      trainId: insertLog.trainId || null,
+      recommendationId: insertLog.recommendationId || null,
+    }).returning();
+    return created;
+  }
+
+  // Settings operations
+  async getSettings(): Promise<Setting[]> {
+    return await db.select().from(settings);
+  }
+
+  async getSetting(key: string): Promise<Setting | undefined> {
+    const [setting] = await db.select().from(settings).where(eq(settings.key, key));
+    return setting || undefined;
+  }
+
+  async setSetting(insertSetting: InsertSetting): Promise<Setting> {
+    const setting: Setting = {
+      ...insertSetting,
+      description: insertSetting.description || null,
+    };
+    const [result] = await db.insert(settings)
+      .values(setting)
+      .onConflictDoUpdate({
+        target: settings.key,
+        set: {
+          value: setting.value,
+          description: setting.description,
+        }
+      })
+      .returning();
+    return result;
+  }
+
+  // Analytics operations
+  async getKPIs(): Promise<any> {
+    const allTrains = await this.getTrains();
+    const activeTrains = allTrains.length;
+    const onTimeTrains = allTrains.filter(t => (t.delay || 0) <= 0).length;
+    const onTimePercentage = activeTrains > 0 ? (onTimeTrains / activeTrains) * 100 : 0;
+    const avgDelay = activeTrains > 0 ? allTrains.reduce((sum, t) => sum + (t.delay || 0), 0) / activeTrains : 0;
+    
+    return {
+      activeTrains,
+      onTimePercentage,
+      avgDelay,
+      throughput: 24.7,
+      utilization: 87,
+      delayReduction: 23,
+    };
+  }
+
+  async getPerformanceMetrics(): Promise<any> {
+    // Return mock performance data for charts - in real implementation, 
+    // this would analyze historical data from the database
+    return {
+      punctualityTrend: [
+        { time: '00:00', value: 90 },
+        { time: '06:00', value: 88 },
+        { time: '12:00', value: 92 },
+        { time: '18:00', value: 85 },
+      ],
+      delayDistribution: [
+        { category: 'On Time', value: 65 },
+        { category: '1-5 min', value: 20 },
+        { category: '6-10 min', value: 10 },
+        { category: '>10 min', value: 5 },
+      ],
+    };
+  }
+}
+
+export const storage = new DatabaseStorage();
