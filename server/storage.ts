@@ -365,7 +365,14 @@ export class DatabaseStorage implements IStorage {
   private async initializeData() {
     // Check if we already have data to avoid duplicate initialization
     const existingTrains = await this.getTrains();
-    if (existingTrains.length > 0) return;
+    if (existingTrains.length > 0) {
+      // Check if we have audit logs, if not, initialize them
+      const existingAuditLogs = await this.getAuditLogs();
+      if (existingAuditLogs.length === 0) {
+        await this.initializeAuditLogs();
+      }
+      return;
+    }
 
     // Initialize tracks
     const defaultTracks: InsertTrack[] = [
@@ -384,7 +391,7 @@ export class DatabaseStorage implements IStorage {
         id: "T123",
         name: "Express 123",
         priority: "high",
-        scheduledTime: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes from now
+        scheduledTime: new Date(Date.now() + 10 * 60 * 1000),
         currentTrack: "track-1",
         status: "in_transit",
       },
@@ -392,7 +399,7 @@ export class DatabaseStorage implements IStorage {
         id: "T456", 
         name: "Freight 456",
         priority: "low",
-        scheduledTime: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes from now
+        scheduledTime: new Date(Date.now() + 15 * 60 * 1000),
         currentTrack: "track-2", 
         status: "approaching",
       },
@@ -400,7 +407,7 @@ export class DatabaseStorage implements IStorage {
         id: "T789",
         name: "Regional 789", 
         priority: "medium",
-        scheduledTime: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes from now
+        scheduledTime: new Date(Date.now() + 5 * 60 * 1000),
         currentTrack: "track-1",
         status: "delayed",
       },
@@ -408,7 +415,6 @@ export class DatabaseStorage implements IStorage {
 
     for (const train of defaultTrains) {
       await this.createTrain(train);
-      // Update with specific position and delay values
       await this.updateTrain(train.id, { 
         position: train.id === "T123" ? 25 : train.id === "T456" ? 45 : 70,
         delay: train.id === "T456" ? 3 : train.id === "T789" ? 8 : 0
@@ -437,6 +443,61 @@ export class DatabaseStorage implements IStorage {
       await this.createAlert(alert);
     }
 
+    // Initialize sample audit logs
+    const defaultAuditLogs: InsertAuditLog[] = [
+      {
+        action: "Train Schedule Updated",
+        description: "Updated schedule for Express 123 due to platform availability",
+        userId: "controller@salem.com",
+        trainId: "T123",
+        status: "accepted",
+      },
+      {
+        action: "Recommendation Accepted",
+        description: "Accepted AI recommendation to reroute Freight 456 to avoid congestion",
+        userId: "controller@salem.com",
+        trainId: "T456",
+        status: "accepted",
+      },
+      {
+        action: "Emergency Override",
+        description: "Manual override applied to Regional 789 priority due to passenger emergency",
+        userId: "controller@salem.com",
+        trainId: "T789",
+        status: "overridden",
+      },
+      {
+        action: "Track Maintenance Scheduled",
+        description: "Scheduled maintenance for Track 3 during off-peak hours",
+        userId: "controller@salem.com",
+        status: "accepted",
+      },
+      {
+        action: "Alert Acknowledged",
+        description: "Acknowledged delay alert for Train T456 and initiated corrective measures",
+        userId: "controller@salem.com",
+        trainId: "T456",
+        status: "accepted",
+      },
+      {
+        action: "System Configuration Changed",
+        description: "Updated passenger priority weight from 7 to 8 for better scheduling",
+        userId: "controller@salem.com",
+        status: "accepted",
+      },
+      {
+        action: "Recommendation Rejected",
+        description: "Rejected AI recommendation to delay Express 123 - passenger priority maintained",
+        userId: "controller@salem.com",
+        trainId: "T123",
+        status: "rejected",
+      },
+    ];
+
+    for (const auditLog of defaultAuditLogs) {
+      await this.createAuditLog(auditLog);
+    }
+
     // Initialize default settings
     const defaultSettings: InsertSetting[] = [
       { id: "1", key: "simulation_speed", value: "1", description: "Simulation speed multiplier" },
@@ -447,6 +508,63 @@ export class DatabaseStorage implements IStorage {
 
     for (const setting of defaultSettings) {
       await this.setSetting(setting);
+    }
+  }
+
+  private async initializeAuditLogs() {
+    // Initialize sample audit logs
+    const defaultAuditLogs: InsertAuditLog[] = [
+      {
+        action: "Train Schedule Updated",
+        description: "Updated schedule for Express 123 due to platform availability",
+        userId: "controller@salem.com",
+        trainId: "T123",
+        status: "accepted",
+      },
+      {
+        action: "Recommendation Accepted",
+        description: "Accepted AI recommendation to reroute Freight 456 to avoid congestion",
+        userId: "controller@salem.com",
+        trainId: "T456",
+        status: "accepted",
+      },
+      {
+        action: "Emergency Override",
+        description: "Manual override applied to Regional 789 priority due to passenger emergency",
+        userId: "controller@salem.com",
+        trainId: "T789",
+        status: "overridden",
+      },
+      {
+        action: "Track Maintenance Scheduled",
+        description: "Scheduled maintenance for Track 3 during off-peak hours",
+        userId: "controller@salem.com",
+        status: "accepted",
+      },
+      {
+        action: "Alert Acknowledged",
+        description: "Acknowledged delay alert for Train T456 and initiated corrective measures",
+        userId: "controller@salem.com",
+        trainId: "T456",
+        status: "accepted",
+      },
+      {
+        action: "System Configuration Changed",
+        description: "Updated passenger priority weight from 7 to 8 for better scheduling",
+        userId: "controller@salem.com",
+        status: "accepted",
+      },
+      {
+        action: "Recommendation Rejected",
+        description: "Rejected AI recommendation to delay Express 123 - passenger priority maintained",
+        userId: "controller@salem.com",
+        trainId: "T123",
+        status: "rejected",
+      },
+    ];
+
+    for (const auditLog of defaultAuditLogs) {
+      await this.createAuditLog(auditLog);
     }
   }
 
@@ -630,8 +748,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getPerformanceMetrics(): Promise<any> {
-    // Return mock performance data for charts - in real implementation, 
-    // this would analyze historical data from the database
     return {
       punctualityTrend: [
         { time: '00:00', value: 90 },
@@ -649,4 +765,20 @@ export class DatabaseStorage implements IStorage {
   }
 }
 
-export const storage = new DatabaseStorage();
+// Lazy initialization to ensure database is ready
+let storageInstance: DatabaseStorage | null = null;
+
+export const getStorage = (): DatabaseStorage => {
+  if (!storageInstance) {
+    storageInstance = new DatabaseStorage();
+  }
+  return storageInstance;
+};
+
+// For backward compatibility
+export const storage = new Proxy({} as DatabaseStorage, {
+  get(target, prop) {
+    const actualStorage = getStorage();
+    return (actualStorage as any)[prop];
+  }
+});

@@ -2,8 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { insertTrainSchema, insertAlertSchema, insertRecommendationSchema, insertAuditLogSchema, insertSettingSchema } from "@shared/schema";
+import { insertTrainSchema, insertAlertSchema, insertRecommendationSchema, insertAuditLogSchema, insertSettingSchema, loginSchema } from "@shared/schema";
 import type { WSMessage, TrainUpdate, AlertUpdate, RecommendationUpdate } from "@shared/schema";
+import { AuthService } from "./auth";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
@@ -25,12 +26,90 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // Send initial data on connection
     ws.send(JSON.stringify({
       type: 'connection_established',
-      data: { message: 'Connected to Railway Control System' }
+      data: { message: 'Connected to TrainWise System' }
     }));
 
     ws.on('close', () => {
       console.log('WebSocket connection closed');
     });
+  });
+
+  // Initialize default user
+  await AuthService.initializeDefaultUser();
+
+  // Authentication routes
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const validatedData = loginSchema.parse(req.body);
+      
+      const user = await AuthService.authenticateUser(validatedData.email, validatedData.password);
+      if (!user) {
+        return res.status(401).json({ 
+          success: false, 
+          message: 'Invalid email or password' 
+        });
+      }
+
+      const token = AuthService.generateToken({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      });
+
+      res.json({
+        success: true,
+        data: {
+          token,
+          user: {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+          }
+        }
+      });
+    } catch (error) {
+      console.error('Login error:', error);
+      res.status(400).json({ 
+        success: false, 
+        message: 'Invalid login data' 
+      });
+    }
+  });
+
+  app.post('/api/auth/verify', async (req, res) => {
+    try {
+      const token = req.headers.authorization?.replace('Bearer ', '');
+      if (!token) {
+        return res.status(401).json({ success: false, message: 'No token provided' });
+      }
+
+      const decoded = AuthService.verifyToken(token);
+      if (!decoded) {
+        return res.status(401).json({ success: false, message: 'Invalid token' });
+      }
+
+      const user = await AuthService.getUserById(decoded.id);
+      if (!user || !user.isActive) {
+        return res.status(401).json({ success: false, message: 'User not found or inactive' });
+      }
+
+      res.json({
+        success: true,
+        data: {
+          user: {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+          }
+        }
+      });
+    } catch (error) {
+      console.error('Token verification error:', error);
+      res.status(401).json({ success: false, message: 'Token verification failed' });
+    }
   });
 
   // Train routes

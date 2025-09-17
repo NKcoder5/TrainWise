@@ -61,6 +61,17 @@ export const settings = pgTable("settings", {
   description: text("description"),
 });
 
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(),
+  password: text("password").notNull(),
+  name: text("name").notNull(),
+  role: varchar("role").notNull().default("controller"), // 'admin', 'controller', 'operator'
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const insertTrainSchema = createInsertSchema(trains).omit({ 
   actualTime: true, 
   position: true, 
@@ -89,6 +100,18 @@ export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({
 
 export const insertSettingSchema = createInsertSchema(settings);
 
+export const insertUserSchema = createInsertSchema(users).omit({ 
+  id: true, 
+  createdAt: true, 
+  updatedAt: true 
+});
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+  rememberMe: z.boolean().optional(),
+});
+
 export type Train = typeof trains.$inferSelect;
 export type InsertTrain = z.infer<typeof insertTrainSchema>;
 export type Track = typeof tracks.$inferSelect;
@@ -101,6 +124,9 @@ export type AuditLog = typeof auditLogs.$inferSelect;
 export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
 export type Setting = typeof settings.$inferSelect;
 export type InsertSetting = z.infer<typeof insertSettingSchema>;
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type LoginRequest = z.infer<typeof loginSchema>;
 
 // WebSocket message types
 export interface WSMessage {

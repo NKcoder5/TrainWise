@@ -10,8 +10,12 @@ import PerformancePage from "@/pages/performance";
 import AuditPage from "@/pages/audit";
 import SettingsPage from "@/pages/settings";
 import Sidebar from "@/components/sidebar";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import TrainWiseLogin from "./components/login";
 
-function Router() {
+function AuthenticatedApp() {
+  const { user, logout } = useAuth();
+  
   return (
     <div className="flex h-screen">
       <Sidebar />
@@ -29,12 +33,32 @@ function Router() {
   );
 }
 
+function Router() {
+  const { user, isLoading } = useAuth();
+  
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-900">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
+  }
+  
+  if (!user) {
+    return <TrainWiseLogin />;
+  }
+  
+  return <AuthenticatedApp />;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Toaster />
-        <Router />
+        <AuthProvider>
+          <Toaster />
+          <Router />
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

@@ -1,6 +1,16 @@
+import dotenv from "dotenv";
+import path from "path";
+
+// Load .env from the project root, regardless of where the script is run from
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { initializeDatabase } from "./db";
+
+// Initialize database after environment variables are loaded
+initializeDatabase();
 
 const app = express();
 app.use(express.json());
@@ -66,6 +76,6 @@ app.use((req, res, next) => {
     host: "0.0.0.0",
     reusePort: true,
   }, () => {
-    log(`serving on port ${port}`);
+    log(`serving on http://localhost:${port}`);
   });
 })();

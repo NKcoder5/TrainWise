@@ -12,8 +12,8 @@ import type { AuditLog } from "@shared/schema";
 export default function AuditPage() {
   const [searchDate, setSearchDate] = useState("");
   const [searchAction, setSearchAction] = useState("");
-  const [filterUser, setFilterUser] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
+  const [filterUser, setFilterUser] = useState("__all__");
+  const [filterStatus, setFilterStatus] = useState("__all__");
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
   const { data: auditLogs = [], isLoading, error } = useQuery<AuditLog[]>({
@@ -51,12 +51,12 @@ export default function AuditPage() {
     }
     
     // User filter
-    if (filterUser && log.userId !== filterUser) {
+    if (filterUser && filterUser !== "__all__" && log.userId !== filterUser) {
       return false;
     }
     
     // Status filter
-    if (filterStatus && log.status !== filterStatus) {
+    if (filterStatus && filterStatus !== "__all__" && log.status !== filterStatus) {
       return false;
     }
     
@@ -70,8 +70,8 @@ export default function AuditPage() {
   const clearFilters = () => {
     setSearchDate("");
     setSearchAction("");
-    setFilterUser("");
-    setFilterStatus("");
+    setFilterUser("__all__");
+    setFilterStatus("__all__");
   };
 
   const escapeCsvField = (field: string): string => {
@@ -166,7 +166,7 @@ export default function AuditPage() {
                     <SelectValue placeholder="All users" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All users</SelectItem>
+                    <SelectItem value="__all__">All users</SelectItem>
                     {uniqueUsers.map(user => (
                       <SelectItem key={user} value={user}>{user}</SelectItem>
                     ))}
@@ -181,7 +181,7 @@ export default function AuditPage() {
                     <SelectValue placeholder="All statuses" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All statuses</SelectItem>
+                    <SelectItem value="__all__">All statuses</SelectItem>
                     {uniqueStatuses.map(status => (
                       <SelectItem key={status} value={status}>{status}</SelectItem>
                     ))}
@@ -241,7 +241,7 @@ export default function AuditPage() {
               </div>
               <h3 className="text-lg font-medium">No Audit Logs</h3>
               <p className="text-sm text-muted-foreground">
-                {searchDate || searchAction || filterUser || filterStatus ? "No logs match the current filters." : "No audit logs available yet."}
+                {searchDate || searchAction || (filterUser && filterUser !== "__all__") || (filterStatus && filterStatus !== "__all__") ? "No logs match the current filters." : "No audit logs available yet."}
               </p>
             </div>
           ) : (

@@ -1,8 +1,18 @@
 import { Link, useLocation } from "wouter";
-import { Train, FlaskConical, TrendingUp, History, Settings } from "lucide-react";
+import { Train, FlaskConical, TrendingUp, History, Settings, LogOut, User } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { 
+  DropdownMenu, 
+  DropdownMenuContent, 
+  DropdownMenuItem, 
+  DropdownMenuSeparator, 
+  DropdownMenuTrigger 
+} from "@/components/ui/dropdown-menu";
 
 export default function Sidebar() {
   const [location] = useLocation();
+  const { user, logout } = useAuth();
 
   const navItems = [
     { path: "/", icon: Train, label: "Live Dashboard" },
@@ -20,8 +30,8 @@ export default function Sidebar() {
             <Train className="text-primary-foreground text-lg" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">Railway Control</h2>
-            <p className="text-sm text-muted-foreground">Section A-7</p>
+            <h2 className="text-lg font-semibold">TrainWise</h2>
+            <p className="text-sm text-muted-foreground">Control System</p>
           </div>
         </div>
       </div>
@@ -54,15 +64,43 @@ export default function Sidebar() {
       </nav>
       
       <div className="p-4 border-t border-border">
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
-            <span className="text-secondary-foreground text-sm font-medium">JC</span>
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium">John Controller</p>
-            <p className="text-xs text-muted-foreground">Shift: 06:00-14:00</p>
-          </div>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button 
+              variant="ghost" 
+              className="w-full justify-start p-2 h-auto hover:bg-accent"
+              data-testid="user-menu-trigger"
+            >
+              <div className="flex items-center space-x-3 w-full">
+                <div className="w-8 h-8 bg-secondary rounded-full flex items-center justify-center">
+                  <User size={16} className="text-secondary-foreground" />
+                </div>
+                <div className="flex-1 text-left">
+                  <p className="text-sm font-medium">{user?.name || 'User'}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{user?.role || 'Controller'}</p>
+                </div>
+              </div>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem disabled>
+              <User className="mr-2 h-4 w-4" />
+              <div className="flex flex-col">
+                <span className="text-sm">{user?.name}</span>
+                <span className="text-xs text-muted-foreground">{user?.email}</span>
+              </div>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem 
+              onClick={logout}
+              className="text-red-600 focus:text-red-600 focus:bg-red-50"
+              data-testid="logout-button"
+            >
+              <LogOut className="mr-2 h-4 w-4" />
+              <span>Logout</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </aside>
   );
